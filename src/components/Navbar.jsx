@@ -1,11 +1,7 @@
-
-
-
-
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../supabaseClient";
-import { Bars3Icon, XMarkIcon, HomeIcon, MagnifyingGlassIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
+import { Menu, X, Home, Search, LogIn, UserPlus, LogOut, User, ChevronDown } from "lucide-react";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -14,7 +10,6 @@ export default function Navbar() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Fetch current user session on mount
     const getInitialUser = async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -25,207 +20,143 @@ export default function Navbar() {
         setLoading(false);
       }
     };
-
     getInitialUser();
-
-    // Listen for auth state changes globally
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
     });
-
-    return () => {
-      subscription.unsubscribe();
-    };
+    return () => { subscription.unsubscribe(); };
   }, []);
 
   const handleLogout = async () => {
-    try {
-      await supabase.auth.signOut();
-      setOpen(false);
-      navigate("/");
-    } catch (error) {
-      console.error("Error signing out:", error);
-    }
+    await supabase.auth.signOut();
+    setOpen(false);
+    navigate("/");
   };
 
   const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
 
-  console.log("Navbar User:", user);
   return (
-    <nav className={`bg-white border-b sticky top-0 z-50 pt-safe-top md:pt-0 ${user ? "hidden md:block" : ""}`}>
-      <div className="max-w-7xl mx-auto px-4 flex justify-between items-center h-20">
-        {/* Logo */}
-        <Link to="/" className="flex items-center">
-          <img src="/logo.svg" alt="GetDone Logo" className="h-9 w-auto object-contain" />
-        </Link>
-
-        {/* Desktop Menu */}
-        <div className="hidden md:flex items-center space-x-8">
-          <Link to="/" className="text-gray-600 hover:text-black">
-            Home
+    <nav className={`sticky top-0 z-50 ${user ? "hidden md:block" : ""}`}>
+      <div className="glass-strong">
+        <div className="max-w-7xl mx-auto px-4 flex justify-between items-center h-16 md:h-20">
+          <Link to="/" className="flex items-center gap-2 group">
+            <div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-gradient-to-br from-electric to-neon flex items-center justify-center shadow-lg shadow-electric/20 group-hover:shadow-electric/40 transition-all duration-300 group-hover:scale-105">
+              <span className="text-white font-black text-sm md:text-base">G</span>
+            </div>
+            <span className="text-white font-bold text-lg md:text-xl tracking-tight">GetDone</span>
           </Link>
-          <a href="/#how-it-works" className="text-gray-600 hover:text-black">
-            How It Works
-          </a>
 
-          {!loading && (
-            user ? (
-              <div className="flex items-center space-x-3 border-l pl-6">
-                {/* Clickable avatar/profile */}
-                <button
-                  onClick={() => navigate("/account")}
-                  className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
-                  title="My Profile"
-                >
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt="User Profile"
-                      className="w-10 h-10 rounded-full object-cover border-2 border-blue-200 hover:border-blue-400 transition-colors"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-blue-100 border-2 border-blue-200 flex items-center justify-center text-blue-600 font-bold text-sm">
-                      {(user.email || "U").charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                </button>
+          <div className="hidden md:flex items-center gap-8">
+            <Link to="/" className="text-slate-300 hover:text-white transition-colors text-sm font-medium relative group">
+              Home
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-gradient-to-r from-electric to-neon transition-all duration-300 group-hover:w-full" />
+            </Link>
+            <a href="/#how-it-works" className="text-slate-300 hover:text-white transition-colors text-sm font-medium relative group">
+              How It Works
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-gradient-to-r from-electric to-neon transition-all duration-300 group-hover:w-full" />
+            </a>
+            <Link to="/job-find" className="text-slate-300 hover:text-white transition-colors text-sm font-medium relative group">
+              Find Jobs
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-gradient-to-r from-electric to-neon transition-all duration-300 group-hover:w-full" />
+            </Link>
 
-                <button
-                  onClick={() => navigate("/account")}
-                  className="text-gray-700 hover:text-blue-600 font-medium text-sm transition-colors cursor-pointer"
-                >
-                  My Profile
-                </button>
+            {!loading && (
+              user ? (
+                <div className="flex items-center gap-3 pl-6 border-l border-white/10">
+                  <button onClick={() => navigate("/account")} className="flex items-center gap-2 group cursor-pointer">
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt="" className="w-9 h-9 rounded-full object-cover border-2 border-electric/50 group-hover:border-electric transition-all" />
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-electric to-neon flex items-center justify-center text-white font-bold text-sm">
+                        {(user.email || "U").charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                  </button>
+                  <button onClick={() => navigate("/account")} className="text-slate-300 hover:text-white text-sm font-medium transition-colors cursor-pointer">
+                    My Profile
+                  </button>
+                  <button onClick={handleLogout} className="px-4 py-2 rounded-xl text-sm font-medium text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/30 transition-all duration-200 cursor-pointer">
+                    <LogOut className="w-4 h-4 inline mr-1.5" />
+                    Logout
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 pl-6 border-l border-white/10">
+                  <button onClick={() => navigate("/login")} className="text-slate-300 hover:text-white text-sm font-medium transition-colors cursor-pointer">
+                    Login
+                  </button>
+                  <button onClick={() => navigate("/register")} className="btn-primary !py-2.5 !px-5 text-xs cursor-pointer">
+                    <UserPlus className="w-4 h-4" />
+                    Get Started
+                  </button>
+                </div>
+              )
+            )}
+          </div>
 
-                <button
-                  onClick={handleLogout}
-                  className="bg-red-50 text-red-600 hover:bg-red-100 px-4 py-2 rounded-lg font-medium text-sm transition-colors cursor-pointer"
-                >
-                  Logout
-                </button>
-              </div>
-            ) : (
-              <div className="space-x-4 border-l pl-6">
-                <button
-                  className="text-gray-650 hover:text-black"
-                  onClick={() => navigate("/login")}
-                >
-                  Login
-                </button>
-                <button
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg"
-                  onClick={() => navigate("/register")}
-                >
-                  Register
-                </button>
-              </div>
-            )
-          )}
-        </div>
-
-        {/* Mobile Button / Action Buttons */}
-        <div className="md:hidden flex items-center gap-2">
-          {!loading && (
-            user ? (
-              <button 
-                className="p-2 text-gray-600 hover:text-blue-600 focus:outline-none bg-slate-50 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer" 
-                onClick={() => setOpen(!open)}
-              >
-                {open ? <XMarkIcon className="w-6 h-6" /> : <Bars3Icon className="w-6 h-6" />}
+          <div className="md:hidden flex items-center gap-2">
+            {!loading && !user && (
+              <button onClick={() => navigate("/register")} className="btn-primary !py-2 !px-4 text-xs cursor-pointer">
+                Get Started
               </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  className="text-slate-600 hover:text-black font-semibold text-sm px-3 py-1.5 cursor-pointer"
-                  onClick={() => navigate("/login")}
-                >
-                  Login
-                </button>
-                <button
-                  className="bg-blue-600 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow-xs cursor-pointer hover:bg-blue-700 transition-colors"
-                  onClick={() => navigate("/register")}
-                >
-                  Register
-                </button>
-              </div>
-            )
-          )}
+            )}
+            <button onClick={() => setOpen(!open)} className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-xl transition-all cursor-pointer">
+              {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Mobile Menu */}
       {open && (
-        <div className="md:hidden px-4 pb-6 pt-3 space-y-2 border-t border-slate-100 bg-white shadow-sm">
-          <Link to="/" className="flex items-center gap-3 px-4 py-3 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 transition-colors" onClick={() => setOpen(false)}>
-            <HomeIcon className="w-5 h-5 text-slate-400" />
-            Home
-          </Link>
-          <Link to="/job-find" className="flex items-center gap-3 px-4 py-3 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 transition-colors" onClick={() => setOpen(false)}>
-            <MagnifyingGlassIcon className="w-5 h-5 text-slate-400" />
-            Find Jobs
-          </Link>
-          <a
-            href="/#how-it-works"
-            className="flex items-center gap-3 px-4 py-3 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 transition-colors"
-            onClick={() => setOpen(false)}
-          >
-            <InformationCircleIcon className="w-5 h-5 text-slate-400" />
-            How It Works
-          </a>
-
-          {!loading && (
-            user ? (
-              <div className="border-t pt-3 space-y-3">
-                <button
-                  onClick={() => { setOpen(false); navigate("/account"); }}
-                  className="flex items-center gap-3 w-full px-4 py-2.5 rounded-lg hover:bg-blue-50 transition-colors"
-                >
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt="User Profile"
-                      className="w-10 h-10 rounded-full object-cover border-2 border-blue-200"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-blue-100 border-2 border-blue-200 flex items-center justify-center text-blue-600 font-bold text-sm shrink-0">
-                      {(user.email || "U").charAt(0).toUpperCase()}
+        <div className="md:hidden glass-strong border-t border-white/10 animate-fadeInDown">
+          <div className="px-4 py-4 space-y-2">
+            <Link to="/" className="flex items-center gap-3 px-4 py-3 text-slate-300 font-medium rounded-xl hover:bg-white/5 transition-all" onClick={() => setOpen(false)}>
+              <Home className="w-5 h-5 text-slate-500" />
+              Home
+            </Link>
+            <Link to="/job-find" className="flex items-center gap-3 px-4 py-3 text-slate-300 font-medium rounded-xl hover:bg-white/5 transition-all" onClick={() => setOpen(false)}>
+              <Search className="w-5 h-5 text-slate-500" />
+              Find Jobs
+            </Link>
+            <a href="/#how-it-works" className="flex items-center gap-3 px-4 py-3 text-slate-300 font-medium rounded-xl hover:bg-white/5 transition-all" onClick={() => setOpen(false)}>
+              <ChevronDown className="w-5 h-5 text-slate-500" />
+              How It Works
+            </a>
+            {!loading && (
+              user ? (
+                <div className="border-t border-white/10 pt-3 mt-3 space-y-2">
+                  <button onClick={() => { setOpen(false); navigate("/account"); }} className="flex items-center gap-3 w-full px-4 py-3 rounded-xl hover:bg-white/5 transition-all cursor-pointer">
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt="" className="w-10 h-10 rounded-full object-cover border-2 border-electric/50" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-electric to-neon flex items-center justify-center text-white font-bold text-sm shrink-0">
+                        {(user.email || "U").charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="text-left">
+                      <span className="block text-sm font-semibold text-white">My Account</span>
+                      <span className="block text-xs text-slate-400 truncate max-w-[180px]">{user.email}</span>
                     </div>
-                  )}
-                  <div className="text-left">
-                    <span className="block text-sm font-semibold text-gray-800">My Profile</span>
-                    <span className="block text-xs text-gray-500 truncate max-w-[180px]">{user.email}</span>
-                  </div>
-                </button>
-                <button
-                  onClick={handleLogout}
-                  className="w-full text-left bg-red-50 text-red-600 hover:bg-red-100 px-4 py-2 rounded-lg font-medium transition-colors"
-                >
-                  Logout
-                </button>
-              </div>
-            ) : (
-              <div className="border-t pt-3 space-y-3 px-2">
-                <button
-                  className="block w-full text-center px-4 py-3 font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
-                  onClick={() => {
-                    setOpen(false);
-                    navigate("/login");
-                  }}
-                >
-                  Login
-                </button>
-                <button
-                  className="block w-full text-center px-4 py-3 font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-sm"
-                  onClick={() => {
-                    setOpen(false);
-                    navigate("/register");
-                  }}
-                >
-                  Register
-                </button>
-              </div>
-            )
-          )}
+                  </button>
+                  <button onClick={handleLogout} className="w-full text-left px-4 py-3 rounded-xl text-red-400 hover:bg-red-500/10 font-medium transition-all text-sm cursor-pointer">
+                    <LogOut className="w-4 h-4 inline mr-2" />
+                    Logout
+                  </button>
+                </div>
+              ) : (
+                <div className="border-t border-white/10 pt-3 mt-3 space-y-2 px-2">
+                  <button onClick={() => { setOpen(false); navigate("/login"); }} className="block w-full text-center px-4 py-3 font-semibold text-slate-300 bg-white/5 hover:bg-white/10 rounded-xl transition-all cursor-pointer text-sm">
+                    <LogIn className="w-4 h-4 inline mr-2" />
+                    Login
+                  </button>
+                  <button onClick={() => { setOpen(false); navigate("/register"); }} className="btn-primary w-full cursor-pointer text-sm">
+                    <UserPlus className="w-4 h-4" />
+                    Create Account
+                  </button>
+                </div>
+              )
+            )}
+          </div>
         </div>
       )}
     </nav>

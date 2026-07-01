@@ -7,6 +7,8 @@ import Navbar from "../components/Navbar";
 import Sidebar from "./Sidebar";
 import { usePostJob } from "../context/PostJobContext";
 import { postJob } from "../server/Jobserver";
+import { getWalletBalance, reserveFundsForJob } from "../server/Walletserver";
+import { formatCurrency } from "../lib/currency";
 import { supabase } from "../supabaseClient";
 import { useAuth } from "../context/Usercontext";
 import { toast } from "react-hot-toast";
@@ -281,8 +283,27 @@ const duration = calculateDuration(
 
 const combinedAddress = `${job.streetAddress.trim()}, ${job.area.trim()}, ${job.city.trim()} - ${job.pincode.trim()}`;
 
-const payload = {
-    title: job.title,
+  // Wallet balance check
+  const jobBudget = job.budgetType !== "bid" ? Number(job.budget) : 0;
+  if (jobBudget > 0) {
+    try {
+      const wallet = await getWalletBalance(user?.id);
+      if (wallet.available < jobBudget) {
+        toast.error(
+          `Insufficient wallet balance. You need ${formatCurrency(jobBudget)} but only have ${formatCurrency(wallet.available)} available.`,
+          { duration: 5000 }
+        );
+        navigate("/account/wallet");
+        return;
+      }
+    } catch (err) {
+      console.error("Wallet check error:", err);
+      toast.error("Unable to verify wallet balance. Please try again.");
+      return;
+    }
+  }
+
+  const payload = {
     description: job.description,
     location: combinedAddress,
     company: job.company || "Individual Employer",
@@ -328,7 +349,20 @@ const payload = {
 
   try {
     const result = await postJob(payload);
+    const newJobId = result?.[0]?.id;
     console.log("Saved:", result);
+
+    // Reserve funds if job has a budget
+    if (jobBudget > 0 && newJobId) {
+      try {
+        await reserveFundsForJob(user?.id, jobBudget, newJobId);
+      } catch (reserveErr) {
+        console.error("Fund reservation error:", reserveErr);
+        toast.error("Job posted but failed to reserve funds. Please add money and retry.");
+        navigate("/account/wallet");
+        return;
+      }
+    }
 
     toast.success("Job Posted Successfully!");
     console.log("Navigating to: /account/posted-jobs");

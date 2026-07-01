@@ -8,16 +8,13 @@ export default function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-slate-500 text-lg font-medium animate-pulse">
-          Loading...
-        </div>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-slate-400 text-lg font-medium animate-pulse">Loading...</div>
       </div>
     );
   }
 
   if (!user) {
-    // Redirect to login page, but save the current location they were trying to access
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

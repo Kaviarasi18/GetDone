@@ -15,6 +15,7 @@ import MyPostedJobs from "./components/MyPostedJobs";
 import SavedJobs from "./components/SavedJobs";
 import AccountDashboard from "./components/AccountDashboard";
 import Chat from "./pages/Chat";
+import Wallet from "./pages/Wallet";
 import PostJobLayout from "./Postjob/PostJobLayout";
 import Login from "./components/Login";
 import ScrollToHash from "./components/ScrollToHash";
@@ -149,8 +150,13 @@ export default function App() {
               <Route path="notification" element={<Notification />} />
               <Route path="chat" element={<Chat />} />
               <Route path="chat/:conversationId" element={<Chat />} />
+              <Route path="worker-messages" element={<Chat mode="worker" />} />
+              <Route path="worker-messages/:conversationId" element={<Chat mode="worker" />} />
+              <Route path="hirer-messages" element={<Chat mode="employer" />} />
+              <Route path="hirer-messages/:conversationId" element={<Chat mode="employer" />} />
               <Route path="posted-jobs" element={<MyPostedJobs />} />
               <Route path="saved-jobs" element={<SavedJobs />} />
+              <Route path="wallet" element={<Wallet />} />
             </Route>
 
             <Route

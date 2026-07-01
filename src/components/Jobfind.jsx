@@ -25,7 +25,6 @@ export default function Jobfind() {
     fetchJobs();
   }, []);
 
-  // Client-side filter
   const filteredJobs = jobs.filter((job) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch =
@@ -34,34 +33,22 @@ export default function Jobfind() {
       (job.company && job.company.toLowerCase().includes(term)) ||
       (job.location && job.location.toLowerCase().includes(term)) ||
       (job.description && job.description.toLowerCase().includes(term));
-
     const matchesLocation =
       location === "All" ||
       (job.location && job.location.toLowerCase().includes(location.toLowerCase()));
-
     return matchesSearch && matchesLocation;
   });
 
-  // Client-side sort
   const sortedJobs = [...filteredJobs].sort((a, b) => {
     if (sortBy === "salary_high") return (b.salary || 0) - (a.salary || 0);
     if (sortBy === "salary_low") return (a.salary || 0) - (b.salary || 0);
-    // NOTE: removed job-level rating sorting — ratings are per-worker now
-    // latest (default) — sort by created_at desc
     return new Date(b.created_at || 0) - new Date(a.created_at || 0);
   });
 
   return (
     <>
       <Navbar />
-      <JobFindNav
-        searchTerm={searchTerm}
-        setSearchTerm={setSearchTerm}
-        location={location}
-        setLocation={setLocation}
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-      />
+      <JobFindNav searchTerm={searchTerm} setSearchTerm={setSearchTerm} location={location} setLocation={setLocation} sortBy={sortBy} setSortBy={setSortBy} />
       <JobCard jobs={sortedJobs} loading={loading} />
     </>
   );

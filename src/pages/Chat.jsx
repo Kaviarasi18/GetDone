@@ -4,6 +4,8 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/Usercontext";
 import {
   getConversations,
+  getWorkerConversations,
+  getEmployerConversations,
   getMessages,
   sendMessage,
   markMessagesAsSeen,
@@ -18,7 +20,7 @@ import {
   CheckIcon,
 } from "@heroicons/react/24/outline";
 
-export default function Chat() {
+export default function Chat({ mode }) {
   const { user } = useAuth();
   const CURRENT_USER_ID = user?.id;
   const { conversationId } = useParams();
@@ -30,7 +32,6 @@ export default function Chat() {
   const [loadingConvs, setLoadingConvs] = useState(true);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   
-  // Real-time typing indicators
   const [isTyping, setIsTyping] = useState(false);
   const [partnerTyping, setPartnerTyping] = useState(false);
   
@@ -44,11 +45,17 @@ export default function Chat() {
   const typingTimeoutRef = useRef(null);
   const channelRef = useRef(null);
 
-  // 1. Fetch conversations list
   const loadConversations = async () => {
     if (!CURRENT_USER_ID) return;
     try {
-      const data = await getConversations(CURRENT_USER_ID);
+      let data;
+      if (mode === "worker") {
+        data = await getWorkerConversations(CURRENT_USER_ID);
+      } else if (mode === "employer") {
+        data = await getEmployerConversations(CURRENT_USER_ID);
+      } else {
+        data = await getConversations(CURRENT_USER_ID);
+      }
       setConversations(data || []);
     } catch (err) {
       console.error("Error loading conversations:", err);
@@ -59,9 +66,8 @@ export default function Chat() {
 
   useEffect(() => {
     loadConversations();
-  }, [CURRENT_USER_ID]);
+  }, [CURRENT_USER_ID, mode]);
 
-  // 2. Fetch messages & mark as read when conversationId changes
   useEffect(() => {
     if (!conversationId || !CURRENT_USER_ID) {
       setMessages([]);
@@ -71,14 +77,9 @@ export default function Chat() {
     const loadMessagesData = async () => {
       setLoadingMsgs(true);
       try {
-        // Mark as seen
         await markMessagesAsSeen(conversationId, CURRENT_USER_ID);
-        
-        // Fetch messages
         const msgs = await getMessages(conversationId);
         setMessages(msgs || []);
-        
-        // Refresh conversations list to update unread badge local count
         loadConversations();
       } catch (err) {
         console.error("Error loading messages:", err);
@@ -90,7 +91,6 @@ export default function Chat() {
     loadMessagesData();
   }, [conversationId, CURRENT_USER_ID]);
 
-  // 3. Set up active conversation partner header details
   useEffect(() => {
     if (!conversationId || conversations.length === 0) return;
     const activeConv = conversations.find((c) => c.id === conversationId);
@@ -105,69 +105,37 @@ export default function Chat() {
     }
   }, [conversationId, conversations, CURRENT_USER_ID]);
 
-  // 4. Set up Supabase Realtime subscriptions
   useEffect(() => {
     if (!CURRENT_USER_ID) return;
 
-    // A. Listen to messages changes in the database
     const messagesChannel = supabase
       .channel("messages-realtime-room")
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-        },
-        async (payload) => {
-          const newMsg = payload.new;
-          // If the message is for the current open chat, append it
-          if (newMsg.conversation_id === conversationId) {
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === newMsg.id)) return prev;
-              return [...prev, newMsg];
-            });
-            // Mark as read immediately
-            if (newMsg.sender_id !== CURRENT_USER_ID) {
-              await markMessagesAsSeen(conversationId, CURRENT_USER_ID);
-            }
-          }
-          // Reload conversation previews
-          loadConversations();
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "messages",
-        },
-        (payload) => {
-          const updatedMsg = payload.new;
-          if (updatedMsg.conversation_id === conversationId) {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === updatedMsg.id ? updatedMsg : m))
-            );
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, async (payload) => {
+        const newMsg = payload.new;
+        if (newMsg.conversation_id === conversationId) {
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === newMsg.id)) return prev;
+            return [...prev, newMsg];
+          });
+          if (newMsg.sender_id !== CURRENT_USER_ID) {
+            await markMessagesAsSeen(conversationId, CURRENT_USER_ID);
           }
         }
-      )
+        loadConversations();
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (payload) => {
+        const updatedMsg = payload.new;
+        if (updatedMsg.conversation_id === conversationId) {
+          setMessages((prev) => prev.map((m) => (m.id === updatedMsg.id ? updatedMsg : m)));
+        }
+      })
       .subscribe();
 
-    // B. Listen to conversations metadata updates (last message preview, unread counts)
     const conversationsChannel = supabase
       .channel("conversations-realtime-room")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "conversations",
-        },
-        () => {
-          loadConversations();
-        }
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, () => {
+        loadConversations();
+      })
       .subscribe();
 
     return () => {
@@ -176,13 +144,9 @@ export default function Chat() {
     };
   }, [conversationId, CURRENT_USER_ID]);
 
-  // 5. Broadcast & Listen to Typing Status via Realtime Broadcast
   useEffect(() => {
     if (!conversationId || !CURRENT_USER_ID) return;
-
-    // Create a broadcast room for typing
     const typingChannel = supabase.channel(`typing-${conversationId}`);
-
     typingChannel
       .on("broadcast", { event: "typing" }, ({ payload }) => {
         if (payload.userId !== CURRENT_USER_ID) {
@@ -190,9 +154,7 @@ export default function Chat() {
         }
       })
       .subscribe();
-
     channelRef.current = typingChannel;
-
     return () => {
       supabase.removeChannel(typingChannel);
     };
@@ -200,7 +162,6 @@ export default function Chat() {
 
   const handleTyping = () => {
     if (!channelRef.current) return;
-    
     if (!isTyping) {
       setIsTyping(true);
       channelRef.current.send({
@@ -209,9 +170,7 @@ export default function Chat() {
         payload: { userId: CURRENT_USER_ID, typing: true },
       });
     }
-
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    
     typingTimeoutRef.current = setTimeout(() => {
       setIsTyping(false);
       channelRef.current?.send({
@@ -222,7 +181,6 @@ export default function Chat() {
     }, 2000);
   };
 
-  // 6. Auto-scroll to the bottom of the chat list
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
@@ -231,23 +189,14 @@ export default function Chat() {
     scrollToBottom();
   }, [messages, partnerTyping]);
 
-  // 7. Send message handler
   const handleSend = async (e) => {
     e.preventDefault();
     if (!text.trim() || !conversationId) return;
-
     const messageText = text;
     setText("");
-    
-    // Stop typing indicator instantly
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     setIsTyping(false);
-    channelRef.current?.send({
-      type: "broadcast",
-      event: "typing",
-      payload: { userId: CURRENT_USER_ID, typing: false },
-    });
-
+    channelRef.current?.send({ type: "broadcast", event: "typing", payload: { userId: CURRENT_USER_ID, typing: false } });
     try {
       await sendMessage(conversationId, CURRENT_USER_ID, messageText);
     } catch (err) {
@@ -255,7 +204,6 @@ export default function Chat() {
     }
   };
 
-  // Helper formatting logic
   const groupMessagesByDate = (msgs) => {
     const groups = {};
     msgs.forEach((msg) => {
@@ -271,56 +219,45 @@ export default function Chat() {
     const today = new Date();
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
-
     if (date.toDateString() === today.toDateString()) return "Today";
     if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-    return date.toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+    return date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   };
 
   const formatMessageTime = (dateString) => {
-    return new Date(dateString).toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
+    return new Date(dateString).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true });
   };
 
   const getInitials = (name) => {
     if (!name) return "?";
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .substring(0, 2)
-      .toUpperCase();
+    return name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();
   };
 
   const messageGroups = groupMessagesByDate(messages);
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-white">
+    <div className="flex flex-1 w-full overflow-hidden bg-transparent">
       {/* 1. LEFT CONVERSATION LIST PANEL */}
       <div
-        className={`w-full md:w-80 border-r border-slate-200 flex flex-col shrink-0 ${
+        className={`w-full md:w-80 border-r border-white/5 flex flex-col shrink-0 bg-deep-black/20 ${
           conversationId ? "hidden md:flex" : "flex"
         }`}
       >
-        <div className="px-4 py-3 bg-white border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-800">Messages</h2>
+        <div className="px-5 py-6 border-b border-white/5">
+          <h2 className="text-xl font-extrabold text-white tracking-tight">
+            <span className="gradient-text">
+              {mode === "worker" ? "Worker Messages" : mode === "employer" ? "Hirer Messages" : "Messages"}
+            </span>
+          </h2>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+        <div className="flex-1 overflow-y-auto no-scrollbar">
           {loadingConvs ? (
             <div className="flex justify-center items-center h-40">
-              <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+              <div className="w-6 h-6 border-2 border-electric border-t-transparent rounded-full animate-spin"></div>
             </div>
           ) : conversations.length === 0 ? (
-            <div className="p-6 text-center text-slate-400 text-sm">
+            <div className="p-10 text-center text-slate-500 text-xs font-medium">
               No conversations found.
             </div>
           ) : (
@@ -333,34 +270,40 @@ export default function Chat() {
               return (
                 <div
                   key={conv.id}
-                  onClick={() => navigate(`/account/chat/${conv.id}`)}
-                  className={`flex items-start gap-3 p-4 cursor-pointer hover:bg-slate-50 transition-colors ${
-                    isSelected ? "bg-blue-50/60 hover:bg-blue-50/60 border-l-4 border-blue-600" : ""
+                  onClick={() => {
+                    const basePath = mode === "worker" ? "/account/worker-messages" : mode === "employer" ? "/account/hirer-messages" : "/account/chat";
+                    navigate(`${basePath}/${conv.id}`);
+                  }}
+                  className={`flex items-start gap-4 p-5 cursor-pointer transition-all duration-200 border-l-4 border-transparent ${
+                    isSelected ? "bg-electric/10 border-electric/80" : "hover:bg-white/5"
                   }`}
                 >
-                  {/* Avatar */}
                   <div className="relative shrink-0">
                     {otherUser?.avatar_url ? (
                       <img
                         src={otherUser.avatar_url}
                         alt={otherUser.full_name}
-                        className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                        className="w-12 h-12 rounded-2xl object-cover ring-2 ring-white/5 shadow-lg"
                       />
                     ) : (
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-bold">
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-electric to-neon flex items-center justify-center text-white text-xs font-black shadow-xl">
                         {getInitials(otherUser?.full_name)}
                       </div>
                     )}
+                    {unreadBadge > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 bg-neon text-white text-[9px] font-black h-5 w-5 rounded-full flex items-center justify-center ring-2 ring-midnight shadow-lg">
+                        {unreadBadge}
+                      </span>
+                    )}
                   </div>
 
-                  {/* Previews */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex justify-between items-baseline mb-0.5">
-                      <h4 className="text-xs font-bold text-slate-800 truncate">
+                    <div className="flex justify-between items-baseline mb-1">
+                      <h4 className="text-sm font-bold text-white truncate">
                         {otherUser?.full_name || "Unknown"}
                       </h4>
                       {conv.last_message_at && (
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-slate-500 font-bold opacity-60">
                           {new Date(conv.last_message_at).toLocaleDateString() === new Date().toLocaleDateString()
                             ? new Date(conv.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                             : new Date(conv.last_message_at).toLocaleDateString([], { month: 'short', day: 'numeric' })
@@ -368,20 +311,13 @@ export default function Chat() {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-500 font-medium truncate mb-1">
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1 opacity-70">
                       {conv.jobs?.title || "Gig details"}
                     </p>
-                    <p className={`text-[11px] truncate ${unreadBadge > 0 ? "text-slate-900 font-bold" : "text-slate-450"}`}>
+                    <p className={`text-[12px] truncate ${unreadBadge > 0 ? "text-white font-black" : "text-slate-500 font-medium"}`}>
                       {conv.last_message || "No messages yet"}
                     </p>
                   </div>
-
-                  {/* Unread Badge */}
-                  {unreadBadge > 0 && (
-                    <span className="bg-blue-600 text-white text-[10px] font-bold h-4.5 min-w-4.5 px-1 rounded-full flex items-center justify-center shrink-0">
-                      {unreadBadge}
-                    </span>
-                  )}
                 </div>
               );
             })
@@ -391,18 +327,20 @@ export default function Chat() {
 
       {/* 2. RIGHT ACTIVE CHAT PANEL */}
       <div
-        className={`flex-1 flex flex-col bg-slate-50 ${
+        className={`flex-1 flex flex-col bg-deep-black/30 backdrop-blur-3xl ${
           !conversationId ? "hidden md:flex" : "flex"
         }`}
       >
         {conversationId ? (
           <>
-            {/* Active Room Header */}
-            <header className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-100 shadow-xs shrink-0 z-10">
-              <div className="flex items-center space-x-3">
+            <header className="flex items-center justify-between px-6 py-5 border-b border-white/5 shrink-0 z-10 glass">
+              <div className="flex items-center space-x-4">
                 <button
-                  onClick={() => navigate("/account/chat")}
-                  className="p-1 rounded-full text-slate-500 hover:bg-slate-100 transition md:hidden cursor-pointer"
+                  onClick={() => {
+                    const basePath = mode === "worker" ? "/account/worker-messages" : mode === "employer" ? "/account/hirer-messages" : "/account/chat";
+                    navigate(basePath);
+                  }}
+                  className="p-2 rounded-xl text-slate-400 hover:bg-white/10 hover:text-white transition-all md:hidden border border-white/5 cursor-pointer"
                 >
                   <ArrowLeftIcon className="w-5 h-5" />
                 </button>
@@ -412,94 +350,75 @@ export default function Chat() {
                     <img
                       src={partner.avatar}
                       alt={partner.name}
-                      className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                      className="w-12 h-12 rounded-2xl object-cover ring-2 ring-white/10 shadow-2xl"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-white text-sm font-extrabold shadow-xs">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-electric to-neon flex items-center justify-center text-white text-base font-black shadow-2xl">
                       {getInitials(partner.name)}
                     </div>
                   )}
                 </div>
 
                 <div className="flex flex-col min-w-0">
-                  <h2 className="text-sm font-bold text-slate-800 truncate">
+                  <h2 className="text-base font-black text-white leading-tight truncate">
                     {partner.name}
                   </h2>
-                  <span className="text-[11px] text-slate-500 truncate">
-                    {partner.jobTitle && (
-                      <span className="text-slate-400 mr-1.5 font-normal truncate">
-                        {partner.jobTitle}
-                      </span>
-                    )}
-                  </span>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <p className="text-[11px] text-slate-500 font-bold truncate">
+                      {partner.jobTitle}
+                    </p>
+                    <span className="w-1 h-1 rounded-full bg-slate-600" />
+                    <span className="text-[10px] text-electric font-bold uppercase tracking-widest">Active Chat</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center">
-                <button className="p-2 text-slate-500 hover:text-slate-700 rounded-full transition cursor-pointer">
-                  <EllipsisVerticalIcon className="w-5 h-5" />
-                </button>
-              </div>
+              <button className="p-2.5 text-slate-500 hover:text-white rounded-xl hover:bg-white/5 transition border border-transparent hover:border-white/10 cursor-pointer">
+                <EllipsisVerticalIcon className="w-5 h-5" />
+              </button>
             </header>
 
-            {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 bg-slate-50">
+            <div className="flex-1 overflow-y-auto p-6 space-y-8 no-scrollbar">
               {loadingMsgs ? (
-                <div className="flex flex-col items-center justify-center h-full space-y-2">
-                  <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                  <p className="text-xs text-slate-400">Loading conversation...</p>
+                <div className="flex flex-col items-center justify-center h-full space-y-6">
+                  <div className="w-10 h-10 border-4 border-electric border-t-transparent rounded-full animate-spin"></div>
+                  <p className="text-sm text-slate-500 font-bold uppercase tracking-widest">Securing Connection...</p>
                 </div>
               ) : Object.keys(messageGroups).length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-center p-6 space-y-2">
-                  <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mb-1">
-                    <ChatBubbleLeftRightIcon className="w-7 h-7" />
+                <div className="flex flex-col items-center justify-center h-full text-center p-10 space-y-4">
+                  <div className="w-20 h-20 bg-electric/10 text-electric rounded-3xl flex items-center justify-center shadow-2xl border border-electric/20 animate-pulseGlow">
+                    <ChatBubbleLeftRightIcon className="w-10 h-10" />
                   </div>
-                  <p className="font-bold text-slate-700 text-sm">Send a message</p>
-                  <p className="text-xs text-slate-400 max-w-[200px]">
-                    No messages in this chat yet. Say hello to get started!
+                  <h3 className="font-black text-white text-lg">Initiate Contact</h3>
+                  <p className="text-xs text-slate-400 max-w-[280px] leading-relaxed font-medium">
+                    Break the ice! Send a message to {partner.name} to start your collaboration on <span className="text-electric">"{partner.jobTitle}"</span>.
                   </p>
                 </div>
               ) : (
                 Object.keys(messageGroups).map((dateKey) => (
-                  <div key={dateKey} className="space-y-4">
-                    {/* Date separator pill */}
-                    <div className="flex justify-center my-4 sticky top-0 z-0">
-                      <span className="bg-slate-200/80 backdrop-blur-xs text-slate-600 text-[10px] font-bold px-3 py-1 rounded-full shadow-xs">
+                  <div key={dateKey} className="space-y-6">
+                    <div className="flex justify-center my-8 sticky top-0 z-0">
+                      <span className="glass-strong border border-white/5 text-slate-400 text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full shadow-2xl">
                         {formatGroupHeader(dateKey)}
                       </span>
                     </div>
 
-                    {/* Group Messages */}
                     {messageGroups[dateKey].map((msg) => {
                       const isMine = msg.sender_id === CURRENT_USER_ID;
                       return (
-                        <div
-                          key={msg.id}
-                          className={`flex flex-col ${
-                            isMine ? "items-end" : "items-start"
-                          } w-full`}
-                        >
+                        <div key={msg.id} className={`flex flex-col ${isMine ? "items-end" : "items-start"} w-full group animate-fadeIn`}>
                           <div
-                            className={`relative max-w-[70%] px-4 py-2 text-sm shadow-xs transition-all duration-200 ${
-                              isMine
-                                ? "bg-blue-600 text-white rounded-[18px] rounded-br-none"
-                                : "bg-white text-slate-900 border border-slate-200 rounded-[18px] rounded-bl-none"
-                            }`}
+                            className={`relative max-w-[75%] px-5 py-3 text-sm shadow-2xl transition-all duration-300 ${isMine ? "chat-bubble-mine" : "chat-bubble-other glass"}`}
                           >
-                            <p className="leading-relaxed break-words whitespace-pre-wrap">
+                            <p className="leading-relaxed break-words whitespace-pre-wrap font-medium">
                               {msg.message}
                             </p>
                           </div>
                           
-                          {/* Timestamp & Read Indicator */}
-                          <div className="flex items-center gap-1 mt-1 mx-2 text-[10px] text-slate-400">
-                            <span>{formatMessageTime(msg.created_at)}</span>
+                          <div className={`flex items-center gap-1.5 mt-2 mx-2 text-[10px] ${isMine ? "flex-row-reverse" : "flex-row"}`}>
+                            <span className="text-slate-500 font-bold opacity-60">{formatMessageTime(msg.created_at)}</span>
                             {isMine && (
-                              <CheckIcon
-                                className={`w-3 h-3 ${
-                                  msg.is_seen ? "text-blue-500 font-bold" : "text-slate-350"
-                                }`}
-                              />
+                              <CheckIcon className={`w-3.5 h-3.5 ${msg.is_seen ? "text-electric font-black" : "text-slate-600 opacity-40"}`} />
                             )}
                           </div>
                         </div>
@@ -509,13 +428,12 @@ export default function Chat() {
                 ))
               )}
 
-              {/* Typing indicator bubble */}
               {partnerTyping && (
-                <div className="flex flex-col items-start w-full">
-                  <div className="flex items-center space-x-1 bg-white border border-slate-200 px-4 py-2.5 rounded-[18px] rounded-bl-none shadow-xs">
-                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
-                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
-                    <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
+                <div className="flex flex-col items-start w-full animate-fadeIn">
+                  <div className="flex items-center space-x-1.5 glass-strong border border-white/5 px-5 py-3.5 rounded-[22px] rounded-bl-none shadow-2xl">
+                    <div className="w-1.5 h-1.5 bg-electric rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <div className="w-1.5 h-1.5 bg-electric/60 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <div className="w-1.5 h-1.5 bg-electric/30 rounded-full animate-bounce" style={{ animationDelay: "300ms" }} />
                   </div>
                 </div>
               )}
@@ -523,39 +441,44 @@ export default function Chat() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Bar Footer */}
-            <footer className="p-3 bg-white border-t border-slate-100 shadow-md shrink-0">
-              <form onSubmit={handleSend} className="flex items-center space-x-2">
-                <input
-                  type="text"
-                  value={text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    handleTyping();
-                  }}
-                  placeholder="Type a message..."
-                  className="flex-1 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-slate-800 placeholder-slate-400 text-sm rounded-full px-4 py-2.5 border border-slate-250 focus:border-blue-500 focus:outline-none transition-all duration-200"
-                />
+            <footer className="p-4 bg-deep-black shadow-2xl shrink-0 border-t border-white/5">
+              <form onSubmit={handleSend} className="flex items-center space-x-3 max-w-5xl mx-auto">
+                <div className="flex-1 relative group">
+                  <input
+                    type="text"
+                    value={text}
+                    onChange={(e) => { setText(e.target.value); handleTyping(); }}
+                    placeholder={`Message ${partner.name}...`}
+                    className="input-field pr-12 text-sm md:text-base h-12 md:h-14 font-medium"
+                  />
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center opacity-0 group-focus-within:opacity-100 transition-opacity">
+                    <span className="text-[10px] font-black text-electric uppercase tracking-tighter">Enter to send</span>
+                  </div>
+                </div>
 
                 <button
                   type="submit"
                   disabled={!text.trim()}
-                  className="p-3 bg-blue-600 hover:bg-blue-700 hover:scale-105 active:scale-95 text-white rounded-full transition-all duration-200 shadow-sm disabled:opacity-40 disabled:hover:scale-100 cursor-pointer"
+                  className="w-12 h-12 md:w-14 md:h-14 bg-gradient-to-br from-electric to-blue-700 hover:scale-105 active:scale-95 text-white rounded-2xl transition-all duration-300 shadow-xl shadow-electric/20 flex items-center justify-center disabled:opacity-30 disabled:hover:scale-100 cursor-pointer border border-white/10 group"
                 >
-                  <PaperAirplaneIcon className="w-4 h-4" />
+                  <PaperAirplaneIcon className="w-5 h-5 md:w-6 md:h-6 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />
                 </button>
               </form>
             </footer>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-slate-50">
-            <div className="w-16 h-16 bg-white border border-slate-200 text-blue-600 rounded-full flex items-center justify-center shadow-xs mb-4">
-              <ChatBubbleLeftRightIcon className="w-8 h-8" />
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-10 bg-midnight/30">
+            <div className="w-24 h-24 bg-white/5 border border-white/10 text-electric rounded-[32px] flex items-center justify-center shadow-2xl mb-8 animate-float">
+              <ChatBubbleLeftRightIcon className="w-12 h-12" />
             </div>
-            <h3 className="font-bold text-slate-800 text-base">Select a conversation</h3>
-            <p className="text-xs text-slate-400 max-w-sm mt-1 leading-relaxed">
-              Choose a contact from the list on the left to review gig details and send messages.
+            <h3 className="font-extrabold text-white text-2xl tracking-tight mb-3">Secure Communication</h3>
+            <p className="text-sm text-slate-500 max-w-sm leading-relaxed font-medium">
+              Select a {mode === "worker" ? "Employer" : "Worker"} from the sidebar to review professional engagement details and begin messaging.
             </p>
+            <div className="mt-10 flex items-center gap-3">
+              <div className="h-1 w-1 rounded-full bg-electric animate-pulse" />
+              <p className="text-[11px] font-black text-slate-600 uppercase tracking-widest">End-to-End Encrypted</p>
+            </div>
           </div>
         )}
       </div>

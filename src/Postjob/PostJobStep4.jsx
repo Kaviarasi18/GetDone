@@ -1,9 +1,27 @@
+import { useState, useEffect } from "react";
+import { useAuth } from "../context/Usercontext";
 import { usePostJob } from "../context/PostJobContext";
+import { getWalletBalance } from "../server/Walletserver";
 import { CURRENCY_SYMBOL, formatCurrency } from "../lib/currency";
+import { WalletIcon } from "@heroicons/react/24/solid";
 
 export default function Step4({ onSubmit }) {
   const { job, setJob, errors, touchedSteps } = usePostJob();
+  const { user } = useAuth();
   const isTouched = touchedSteps[4];
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [walletLoading, setWalletLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    getWalletBalance(user.id)
+      .then((w) => setWalletBalance(w))
+      .catch(() => {})
+      .finally(() => setWalletLoading(false));
+  }, [user]);
+
+  const jobBudget = job.budgetType !== "bid" ? Number(job.budget) : 0;
+  const hasEnough = walletBalance && jobBudget > 0 ? walletBalance.available >= jobBudget : true;
 
   return (
     <section className="max-w-3xl mx-auto p-8 md:p-10 bg-white rounded-2xl border border-gray-100 shadow-md shadow-slate-100/80 hover:shadow-lg hover:shadow-slate-200/60 transition-all duration-300 mb-24">
@@ -18,6 +36,36 @@ export default function Step4({ onSubmit }) {
         <p className="text-gray-500 text-sm mt-1.5 leading-relaxed">
           Select how you want to pay and review all the details before publishing your listing.
         </p>
+      </div>
+
+      {/* Wallet Balance Indicator */}
+      <div className={`p-4 rounded-xl border flex items-start gap-3 text-sm ${
+        walletLoading ? "bg-gray-50 border-gray-200" :
+        hasEnough ? "bg-emerald-50 border-emerald-200" : "bg-red-50 border-red-200"
+      }`}>
+        <WalletIcon className={`w-5 h-5 mt-0.5 ${
+          walletLoading ? "text-gray-400" :
+          hasEnough ? "text-emerald-500" : "text-red-500"
+        }`} />
+        <div>
+          <p className={`font-bold ${
+            walletLoading ? "text-gray-500" :
+            hasEnough ? "text-emerald-700" : "text-red-700"
+          }`}>
+            {walletLoading ? "Checking wallet..." :
+             hasEnough ? "Sufficient Wallet Balance" :
+             "Insufficient Wallet Balance"}
+          </p>
+          <p className={`text-xs mt-0.5 ${
+            walletLoading ? "text-gray-400" :
+            hasEnough ? "text-emerald-600" : "text-red-600"
+          }`}>
+            {walletLoading ? "" :
+             hasEnough
+               ? `Available: ${formatCurrency(walletBalance.available)} (Job cost: ${formatCurrency(jobBudget)})`
+               : `Available: ${formatCurrency(walletBalance.available)} — You need ${formatCurrency(jobBudget)} to post this job. Add money to your wallet.`}
+          </p>
+        </div>
       </div>
 
       <div className="space-y-8">

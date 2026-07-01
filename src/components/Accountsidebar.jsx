@@ -1,14 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import {
-  ClipboardDocumentListIcon,
-  BellIcon,
-  ArrowRightOnRectangleIcon,
-  ChatBubbleLeftRightIcon,
-  BriefcaseIcon,
-  BookmarkIcon,
-  UserIcon,
-} from "@heroicons/react/24/outline";
+import { ClipboardDocumentListIcon, BellIcon, ArrowRightOnRectangleIcon, ChatBubbleLeftRightIcon, BriefcaseIcon, BookmarkIcon, UserIcon, WalletIcon } from "@heroicons/react/24/outline";
 import { supabase } from "../supabaseClient";
 import { useAuth } from "../context/Usercontext";
 
@@ -16,222 +8,90 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [unreadWorkerMessages, setUnreadWorkerMessages] = useState(0);
+  const [unreadEmployerMessages, setUnreadEmployerMessages] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
-  const isActive = (path) =>
-    location.pathname === path || location.pathname.startsWith(path + "/");
+  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + "/");
 
   const btnClass = (active) =>
-    `flex items-center justify-between px-4 py-3 rounded-xl transition w-full text-left ${
-      active
-        ? "bg-blue-100 text-blue-600 font-semibold"
-        : "text-slate-700 hover:bg-slate-100"
+    `flex items-center justify-between px-4 py-3 rounded-xl transition-all w-full text-left cursor-pointer ${
+      active ? "bg-electric/10 text-electric font-semibold border border-electric/20" : "text-slate-300 hover:bg-white/5 hover:text-white border border-transparent"
     }`;
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate("/login");
-  };
+  const handleLogout = async () => { await supabase.auth.signOut(); navigate("/login"); };
 
-  // ── Unread Messages count ──────────────────────────
   useEffect(() => {
     if (!user?.id) return;
-
     const fetchUnreadMessages = async () => {
       try {
-        const { data, error } = await supabase
-          .from("conversations")
-          .select("worker_id, employer_id, unread_count_worker, unread_count_employer")
-          .or(`worker_id.eq.${user.id},employer_id.eq.${user.id}`);
-
-        if (error) throw error;
-
-        let total = 0;
-        data.forEach((conv) => {
-          if (conv.worker_id === user.id) {
-            total += conv.unread_count_worker || 0;
-          } else if (conv.employer_id === user.id) {
-            total += conv.unread_count_employer || 0;
-          }
+        const { data } = await supabase.from("conversations").select("worker_id, employer_id, unread_count_worker, unread_count_employer").or(`worker_id.eq.${user.id},employer_id.eq.${user.id}`);
+        let workerTotal = 0;
+        let employerTotal = 0;
+        data?.forEach((conv) => { 
+          if (conv.worker_id === user.id) workerTotal += conv.unread_count_worker || 0; 
+          if (conv.employer_id === user.id) employerTotal += conv.unread_count_employer || 0; 
         });
-        setUnreadMessages(total);
-      } catch (err) {
-        console.error("Error fetching unread messages:", err);
-      }
+        setUnreadWorkerMessages(workerTotal);
+        setUnreadEmployerMessages(employerTotal);
+      } catch (err) { console.error("Error fetching unread messages:", err); }
     };
-
     fetchUnreadMessages();
-
-    const channel = supabase
-      .channel("sidebar-unread-messages")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "conversations",
-          filter: `worker_id=eq.${user.id}`,
-        },
-        fetchUnreadMessages
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "conversations",
-          filter: `employer_id=eq.${user.id}`,
-        },
-        fetchUnreadMessages
-      )
+    const channel = supabase.channel("sidebar-unread-messages")
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversations", filter: `worker_id=eq.${user.id}` }, fetchUnreadMessages)
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversations", filter: `employer_id=eq.${user.id}` }, fetchUnreadMessages)
       .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, [user]);
 
-  // ── Unread Notifications count ──────────────────────
   useEffect(() => {
     if (!user?.id) return;
-
     const fetchUnreadNotifications = async () => {
       try {
-        const { count, error } = await supabase
-          .from("notifications")
-          .select("*", { count: "exact", head: true })
-          .eq("user_id", user.id)
-          .eq("is_read", false);
-
-        if (error) throw error;
+        const { count } = await supabase.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false);
         setUnreadNotifications(count || 0);
-      } catch (err) {
-        console.error("Error fetching unread notifications:", err);
-      }
+      } catch (err) { console.error("Error fetching unread notifications:", err); }
     };
-
     fetchUnreadNotifications();
-
-    const notifChannel = supabase
-      .channel("sidebar-unread-notifications")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${user.id}`,
-        },
-        fetchUnreadNotifications
-      )
+    const notifChannel = supabase.channel("sidebar-unread-notifications")
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` }, fetchUnreadNotifications)
       .subscribe();
-
-    return () => {
-      supabase.removeChannel(notifChannel);
-    };
+    return () => { supabase.removeChannel(notifChannel); };
   }, [user]);
 
+  const menuItems = [
+    { icon: WalletIcon, label: "Wallet", path: "/account/wallet" },
+    { icon: ClipboardDocumentListIcon, label: "Applications", path: "/account/application" },
+    { icon: BriefcaseIcon, label: "My Posted Jobs", path: "/account/posted-jobs" },
+    { icon: BookmarkIcon, label: "Saved Jobs", path: "/account/saved-jobs" },
+    { icon: ChatBubbleLeftRightIcon, label: "Worker Chat", path: "/account/worker-messages", badge: unreadWorkerMessages },
+    { icon: ChatBubbleLeftRightIcon, label: "Hirer Chat", path: "/account/hirer-messages", badge: unreadEmployerMessages },
+    { icon: BellIcon, label: "Notifications", path: "/account/notification", badge: unreadNotifications, markRead: true },
+    { icon: UserIcon, label: "View Profile", path: "/profile" },
+  ];
+
   return (
-    <aside className="bg-white border border-slate-200 shadow-sm rounded-2xl p-4 h-full flex flex-col overflow-hidden">
-      {/* TOP MENU */}
-      <div className="space-y-2">
-        {/* Applications (Worker) */}
-        <button
-          onClick={() => navigate("/account/application")}
-          className={btnClass(isActive("/account/application"))}
-        >
-          <div className="flex items-center gap-3">
-            <ClipboardDocumentListIcon className="w-5 h-5" />
-            <span>Applications</span>
-          </div>
-        </button>
-
-        {/* My Posted Jobs (Employer) */}
-        <button
-          onClick={() => navigate("/account/posted-jobs")}
-          className={btnClass(isActive("/account/posted-jobs"))}
-        >
-          <div className="flex items-center gap-3">
-            <BriefcaseIcon className="w-5 h-5" />
-            <span>My Posted Jobs</span>
-          </div>
-        </button>
-
-        {/* Saved Jobs */}
-        <button
-          onClick={() => navigate("/account/saved-jobs")}
-          className={btnClass(isActive("/account/saved-jobs"))}
-        >
-          <div className="flex items-center gap-3">
-            <BookmarkIcon className="w-5 h-5" />
-            <span>Saved Jobs</span>
-          </div>
-        </button>
-
-        {/* Conversations */}
-        <button
-          onClick={() => navigate("/account/chat")}
-          className={btnClass(isActive("/account/chat"))}
-        >
-          <div className="flex items-center gap-3">
-            <ChatBubbleLeftRightIcon className="w-5 h-5" />
-            <span>Conversations</span>
-          </div>
-          {unreadMessages > 0 && (
-            <span className="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full min-w-5 text-center animate-pulse">
-              {unreadMessages}
-            </span>
-          )}
-        </button>
-
-        {/* Notifications */}
-        <button
-          onClick={async () => {
-            // Clear badge instantly in UI
-            setUnreadNotifications(0);
-            navigate("/account/notification");
-            // Mark all unread as read in Supabase (fire-and-forget)
-            if (user?.id) {
-              supabase
-                .from("notifications")
-                .update({ is_read: true })
-                .eq("user_id", user.id)
-                .eq("is_read", false)
-                .then();
-            }
-          }}
-          className={btnClass(isActive("/account/notification"))}
-        >
-          <div className="flex items-center gap-3">
-            <BellIcon className="w-5 h-5" />
-            <span>Notifications</span>
-          </div>
-          {unreadNotifications > 0 && (
-            <span className="bg-red-500 text-white text-xs font-bold px-2 py-0.5 rounded-full min-w-5 text-center">
-              {unreadNotifications}
-            </span>
-          )}
-        </button>
-
-        {/* View Profile */}
-        <button
-          onClick={() => navigate("/profile")}
-          className={btnClass(isActive("/profile"))}
-        >
-          <div className="flex items-center gap-3">
-            <UserIcon className="w-5 h-5" />
-            <span>View Profile</span>
-          </div>
-        </button>
+    <aside className="glass rounded-2xl p-4 h-full flex flex-col overflow-hidden border border-white/10">
+      <div className="space-y-1.5">
+        {menuItems.map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.path);
+          return (
+            <button key={item.path} onClick={() => { if (item.markRead && user?.id) { supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id).eq("is_read", false).then(); } navigate(item.path); }} className={btnClass(active)}>
+              <div className="flex items-center gap-3">
+                <Icon className="w-5 h-5" />
+                <span>{item.label}</span>
+              </div>
+              {item.badge > 0 && (
+                <span className="bg-neon text-white text-xs font-bold px-2 py-0.5 rounded-full min-w-5 text-center">{item.badge}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* PUSH TO BOTTOM */}
-      <div className="mt-auto space-y-2">
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-3 px-4 py-3 rounded-xl w-full text-red-600 hover:bg-red-50 transition"
-        >
+      <div className="mt-auto pt-4 border-t border-white/10">
+        <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-3 rounded-xl w-full text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-all cursor-pointer border border-transparent hover:border-red-500/20">
           <ArrowRightOnRectangleIcon className="w-5 h-5" />
           <span>Sign Out</span>
         </button>

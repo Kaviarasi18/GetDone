@@ -3,23 +3,11 @@ import { useNavigate, Navigate } from "react-router-dom";
 import { supabase } from "../supabaseClient";
 import { useAuth } from "../context/Usercontext";
 import { DashboardSkeleton } from "./Skeletons";
-import {
-  HiOutlineClipboardList,
-  HiOutlineBookmark,
-  HiOutlineChatAlt2,
-  HiOutlineBell,
-  HiOutlineBriefcase,
-  HiOutlineLogout,
-  HiStar,
-  HiChevronRight,
-} from "react-icons/hi";
+import { formatCurrency } from "../lib/currency";
+import { HiOutlineClipboardList, HiOutlineBookmark, HiOutlineChatAlt2, HiOutlineBell, HiOutlineBriefcase, HiOutlineLogout, HiStar, HiChevronRight, HiOutlineCash } from "react-icons/hi";
 
-// On desktop (md+), redirect to the sidebar-based Applications page.
-// The dashboard widget grid is only for mobile.
 function useIsDesktop() {
-  const [isDesktop, setIsDesktop] = useState(
-    typeof window !== "undefined" ? window.innerWidth >= 768 : false
-  );
+  const [isDesktop, setIsDesktop] = useState(typeof window !== "undefined" ? window.innerWidth >= 768 : false);
   useEffect(() => {
     const handler = () => setIsDesktop(window.innerWidth >= 768);
     window.addEventListener("resize", handler);
@@ -29,71 +17,13 @@ function useIsDesktop() {
 }
 
 const CARD_CONFIG = [
-  {
-    title: "Applications",
-    subtitle: "Track your job applications",
-    icon: HiOutlineClipboardList,
-    path: "/account/application",
-    gradient: "from-blue-500 to-blue-700",
-    glow: "shadow-blue-200",
-    ring: "ring-blue-100",
-    lightBg: "bg-blue-50",
-    lightText: "text-blue-600",
-    countKey: "applications",
-    badgeKey: null,
-  },
-  {
-    title: "Saved Jobs",
-    subtitle: "Your bookmarked listings",
-    icon: HiOutlineBookmark,
-    path: "/account/saved-jobs",
-    gradient: "from-violet-500 to-purple-700",
-    glow: "shadow-violet-200",
-    ring: "ring-violet-100",
-    lightBg: "bg-violet-50",
-    lightText: "text-violet-600",
-    countKey: "saved",
-    badgeKey: null,
-  },
-  {
-    title: "Conversations",
-    subtitle: "Chat with employers & workers",
-    icon: HiOutlineChatAlt2,
-    path: "/account/chat",
-    gradient: "from-emerald-500 to-teal-600",
-    glow: "shadow-emerald-200",
-    ring: "ring-emerald-100",
-    lightBg: "bg-emerald-50",
-    lightText: "text-emerald-600",
-    countKey: "chat",
-    badgeKey: "unreadChat",
-  },
-  {
-    title: "Notifications",
-    subtitle: "Alerts & status updates",
-    icon: HiOutlineBell,
-    path: "/account/notification",
-    gradient: "from-pink-500 to-rose-600",
-    glow: "shadow-pink-200",
-    ring: "ring-pink-100",
-    lightBg: "bg-pink-50",
-    lightText: "text-pink-600",
-    countKey: "notifications",
-    badgeKey: "notifications",
-  },
-  {
-    title: "My Posted Jobs",
-    subtitle: "Jobs you've posted to get done",
-    icon: HiOutlineBriefcase,
-    path: "/account/posted-jobs",
-    gradient: "from-amber-500 to-orange-500",
-    glow: "shadow-amber-200",
-    ring: "ring-amber-100",
-    lightBg: "bg-amber-50",
-    lightText: "text-amber-600",
-    countKey: "posted",
-    badgeKey: null,
-  },
+  { title: "Applications", subtitle: "Track your job applications", icon: HiOutlineClipboardList, path: "/account/application", gradient: "from-electric to-blue-700", lightText: "text-electric", countKey: "applications" },
+  { title: "Saved Jobs", subtitle: "Your bookmarked listings", icon: HiOutlineBookmark, path: "/account/saved-jobs", gradient: "from-violet-500 to-purple-700", lightText: "text-violet-400", countKey: "saved" },
+  { title: "Wallet", subtitle: "Balance & transactions", icon: HiOutlineCash, path: "/account/wallet", gradient: "from-emerald-500 to-teal-600", lightText: "text-emerald-400", countKey: "walletBalance", isWallet: true },
+  { title: "Worker Chat", subtitle: "Messages as a worker", icon: HiOutlineChatAlt2, path: "/account/worker-messages", gradient: "from-emerald-500 to-teal-600", lightText: "text-emerald-400", countKey: "workerChatTotal", badgeKey: "unreadWorkerChat" },
+  { title: "Hirer Chat", subtitle: "Messages as a hirer", icon: HiOutlineChatAlt2, path: "/account/hirer-messages", gradient: "from-indigo-500 to-blue-600", lightText: "text-blue-400", countKey: "employerChatTotal", badgeKey: "unreadEmployerChat" },
+  { title: "Notifications", subtitle: "Alerts & status updates", icon: HiOutlineBell, path: "/account/notification", gradient: "from-neon to-rose-600", lightText: "text-neon", countKey: "notifications", badgeKey: "notifications" },
+  { title: "My Posted Jobs", subtitle: "Jobs you've posted to get done", icon: HiOutlineBriefcase, path: "/account/posted-jobs", gradient: "from-amber-500 to-orange-500", lightText: "text-amber-400", countKey: "posted" },
 ];
 
 export default function AccountDashboard() {
@@ -101,256 +31,139 @@ export default function AccountDashboard() {
   const navigate = useNavigate();
   const isDesktop = useIsDesktop();
   const [profile, setProfile] = useState(null);
-  const [counts, setCounts] = useState({
-    applications: 0,
-    saved: 0,
-    chat: 0,
-    unreadChat: 0,
-    notifications: 0,
-    posted: 0,
-  });
+  const [counts, setCounts] = useState({ applications: 0, saved: 0, workerChatTotal: 0, unreadWorkerChat: 0, employerChatTotal: 0, unreadEmployerChat: 0, notifications: 0, posted: 0 });
   const [loading, setLoading] = useState(true);
 
-  // On desktop, the sidebar handles navigation — redirect straight to Applications
-  if (isDesktop) {
-    return <Navigate to="/account/application" replace />;
-  }
+  if (isDesktop) return <Navigate to="/account/application" replace />;
 
   useEffect(() => {
     if (!user?.id) return;
     const fetchData = async () => {
       try {
         setLoading(true);
-        const { data: profData } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .maybeSingle();
+        const { data: profData } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
         setProfile(profData);
+        const [appsRes, savedRes, walletRes, workerConvRes, employerConvRes, notifRes, postedRes] = await Promise.all([
+          supabase.from("applications").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+          supabase.from("saved_jobs").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+          supabase.from("wallets").select("balance, reserved_balance").eq("user_id", user.id).maybeSingle(),
+          supabase.from("conversations").select("*", { count: "exact" }).eq("worker_id", user.id),
+          supabase.from("conversations").select("*", { count: "exact" }).eq("employer_id", user.id),
+          supabase.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false),
+          supabase.from("jobs").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+        ]);
 
-        const [appsRes, savedRes, chatRes, convRes, notifRes, postedRes] =
-          await Promise.all([
-            supabase
-              .from("applications")
-              .select("*", { count: "exact", head: true })
-              .eq("user_id", user.id),
-            supabase
-              .from("saved_jobs")
-              .select("*", { count: "exact", head: true })
-              .eq("user_id", user.id),
-            supabase
-              .from("conversations")
-              .select("*", { count: "exact", head: true })
-              .or(`worker_id.eq.${user.id},employer_id.eq.${user.id}`),
-            supabase
-              .from("conversations")
-              .select("worker_id, employer_id, unread_count_worker, unread_count_employer")
-              .or(`worker_id.eq.${user.id},employer_id.eq.${user.id}`),
-            supabase
-              .from("notifications")
-              .select("*", { count: "exact", head: true })
-              .eq("user_id", user.id)
-              .eq("is_read", false),
-            supabase
-              .from("jobs")
-              .select("*", { count: "exact", head: true })
-              .eq("user_id", user.id),
-          ]);
+        let unreadWorkerChat = 0;
+        workerConvRes.data?.forEach(c => unreadWorkerChat += (c.unread_count_worker || 0));
+        
+        let unreadEmployerChat = 0;
+        employerConvRes.data?.forEach(c => unreadEmployerChat += (c.unread_count_employer || 0));
 
-        let unreadChat = 0;
-        convRes.data?.forEach((c) => {
-          if (c.worker_id === user.id) unreadChat += c.unread_count_worker || 0;
-          else if (c.employer_id === user.id)
-            unreadChat += c.unread_count_employer || 0;
+        const walletBalance = walletRes?.balance ? Number(walletRes.balance) - Number(walletRes.reserved_balance) : 0;
+
+        setCounts({ 
+          applications: appsRes.count || 0, 
+          saved: savedRes.count || 0, 
+          walletBalance,
+          workerChatTotal: workerConvRes.count || 0, 
+          unreadWorkerChat,
+          employerChatTotal: employerConvRes.count || 0,
+          unreadEmployerChat,
+          notifications: notifRes.count || 0, 
+          posted: postedRes.count || 0 
         });
-
-        setCounts({
-          applications: appsRes.count || 0,
-          saved: savedRes.count || 0,
-          chat: chatRes.count || 0,
-          unreadChat,
-          notifications: notifRes.count || 0,
-          posted: postedRes.count || 0,
-        });
-      } catch (err) {
-        console.error("Dashboard fetch error:", err);
-      } finally {
-        setLoading(false);
-      }
+      } catch (err) { console.error("Dashboard fetch error:", err); } finally { setLoading(false); }
     };
     fetchData();
   }, [user]);
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate("/login");
-  };
+  const handleLogout = async () => { await supabase.auth.signOut(); navigate("/login"); };
 
-  if (loading) {
-    return <DashboardSkeleton />;
-  }
+  if (loading) return <DashboardSkeleton />;
 
-  const avatarUrl =
-    profile?.avatar_url ||
-    user?.user_metadata?.avatar_url ||
-    user?.user_metadata?.picture;
-
+  const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
   const displayName = profile?.full_name || user?.user_metadata?.name || "User";
-  const initials = displayName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  const initials = displayName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50">
-      {/* Hero Profile Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 px-5 pt-8 pb-16">
-        {/* Decorative orbs */}
-        <div className="absolute -top-10 -right-10 w-48 h-48 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-8 -left-8 w-40 h-40 rounded-full bg-violet-500/10 blur-2xl pointer-events-none" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-32 rounded-full bg-indigo-600/5 blur-3xl pointer-events-none" />
-
+    <div className="flex-1 overflow-y-auto">
+      <div className="relative overflow-hidden px-5 pt-8 pb-16">
+        <div className="absolute -top-10 -right-10 w-48 h-48 rounded-full bg-electric/10 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-8 -left-8 w-40 h-40 rounded-full bg-neon/10 blur-2xl pointer-events-none" />
         <div className="relative flex items-center gap-4">
-          {/* Avatar */}
           <div className="relative shrink-0">
-            <div className="w-16 h-16 rounded-2xl ring-2 ring-white/20 overflow-hidden bg-gradient-to-br from-blue-400 to-violet-500 flex items-center justify-center shadow-xl">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt="Profile"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-white font-black text-xl">{initials}</span>
-              )}
+            <div className="w-16 h-16 rounded-2xl ring-2 ring-white/10 overflow-hidden bg-gradient-to-br from-electric to-neon flex items-center justify-center shadow-xl">
+              {avatarUrl ? <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" /> : <span className="text-white font-black text-xl">{initials}</span>}
             </div>
           </div>
-
-          {/* Info */}
           <div className="min-w-0 flex-1">
-            <p className="text-white/50 text-[10px] font-bold uppercase tracking-widest mb-0.5">
-              Welcome back
-            </p>
-            <h1 className="text-white text-xl font-extrabold leading-tight truncate">
-              {displayName}
-            </h1>
-            <p className="text-white/40 text-xs truncate mt-0.5">{user?.email}</p>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-0.5">Welcome back</p>
+            <h1 className="text-white text-xl font-extrabold leading-tight truncate">{displayName}</h1>
+            <p className="text-slate-500 text-xs truncate mt-0.5">{user?.email}</p>
           </div>
         </div>
-
-        {/* Stats strip */}
         <div className="relative mt-6 flex items-center gap-3 flex-wrap">
-          <span className="flex items-center gap-1 bg-amber-400/20 border border-amber-400/30 text-amber-300 text-[10px] font-bold px-3 py-1 rounded-full backdrop-blur-sm">
+          <span className="flex items-center gap-1 glass border border-amber-500/20 text-amber-400 text-[10px] font-bold px-3 py-1 rounded-full">
             <HiStar className="text-amber-400 text-xs" />
             {profile?.rating ? `${profile.rating} Rating` : "No Rating"}
           </span>
           {profile?.completion_rate && (
-            <span className="bg-emerald-400/15 border border-emerald-400/25 text-emerald-300 text-[10px] font-bold px-3 py-1 rounded-full backdrop-blur-sm">
+            <span className="glass border border-emerald-500/20 text-emerald-400 text-[10px] font-bold px-3 py-1 rounded-full">
               ✓ {profile.completion_rate} Done
             </span>
           )}
         </div>
       </div>
 
-      {/* Widget Cards */}
       <div className="px-4 -mt-8 pb-6 space-y-3">
-        {/* Summary Row — 2 large numbers */}
         <div className="grid grid-cols-2 gap-3">
           {CARD_CONFIG.slice(0, 2).map((card) => {
             const Icon = card.icon;
             const count = counts[card.countKey] ?? 0;
-            const badge = card.badgeKey ? counts[card.badgeKey] : 0;
             return (
-              <button
-                key={card.title}
-                onClick={() => navigate(card.path)}
-                className={`group relative bg-white rounded-2xl p-4 shadow-lg ${card.glow} shadow-md text-left overflow-hidden transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer ring-1 ${card.ring}`}
-              >
-                {/* Gradient accent bar */}
-                <div
-                  className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${card.gradient} rounded-t-2xl`}
-                />
+              <button key={card.title} onClick={() => navigate(card.path)} className="group glass rounded-2xl p-4 border border-white/10 text-left transition-all duration-200 hover:border-electric/30 hover:shadow-xl hover:shadow-electric/5 active:scale-[0.98] cursor-pointer">
                 <div className="flex items-start justify-between mb-3">
-                  <div
-                    className={`w-9 h-9 rounded-xl ${card.lightBg} ${card.lightText} flex items-center justify-center`}
-                  >
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-electric/20 to-neon/20 text-electric flex items-center justify-center border border-white/10">
                     <Icon className="w-5 h-5" />
                   </div>
-                  {badge > 0 && (
-                    <span className="bg-red-500 text-white text-[9px] font-black h-5 w-5 rounded-full flex items-center justify-center shadow-sm">
-                      {badge}
-                    </span>
-                  )}
                 </div>
-                <p className="text-3xl font-black text-slate-900 leading-none">
-                  {count}
-                </p>
-                <p className={`text-xs font-bold mt-1 ${card.lightText}`}>
-                  {card.title}
-                </p>
-                <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
-                  {card.subtitle}
-                </p>
+                <p className="text-3xl font-black text-white leading-none">{count}</p>
+                <p className="text-xs font-bold mt-1 text-electric">{card.title}</p>
+                <p className="text-[10px] text-slate-500 mt-0.5 leading-tight">{card.subtitle}</p>
               </button>
             );
           })}
         </div>
 
-        {/* Remaining cards — full width list style */}
         <div className="space-y-2.5">
           {CARD_CONFIG.slice(2).map((card) => {
             const Icon = card.icon;
             const count = counts[card.countKey] ?? 0;
             const badge = card.badgeKey ? counts[card.badgeKey] : 0;
             return (
-              <button
-                key={card.title}
-                onClick={() => navigate(card.path)}
-                className={`group w-full bg-white rounded-2xl px-4 py-3.5 shadow-sm ring-1 ${card.ring} text-left flex items-center gap-4 transition-all duration-200 hover:shadow-md hover:scale-[1.01] active:scale-[0.99] cursor-pointer`}
-              >
-                {/* Icon */}
-                <div
-                  className={`w-11 h-11 rounded-xl bg-gradient-to-br ${card.gradient} flex items-center justify-center shrink-0 shadow-sm`}
-                >
+              <button key={card.title} onClick={() => navigate(card.path)} className="group w-full glass rounded-2xl px-4 py-3.5 border border-white/10 text-left flex items-center gap-4 transition-all duration-200 hover:border-electric/30 hover:shadow-xl active:scale-[0.99] cursor-pointer">
+                <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${card.gradient} flex items-center justify-center shrink-0 shadow-sm`}>
                   <Icon className="w-5 h-5 text-white" />
                 </div>
-
-                {/* Text */}
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-slate-900 leading-snug">
-                    {card.title}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    {card.subtitle}
-                  </p>
+                  <p className="text-sm font-bold text-white leading-snug">{card.title}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{card.subtitle}</p>
                 </div>
-
-                {/* Count + badge + arrow */}
                 <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`text-xl font-black ${card.lightText}`}
-                  >
-                    {count}
-                  </span>
-                  {badge > 0 && (
-                    <span className="bg-red-500 text-white text-[9px] font-black h-5 w-5 rounded-full flex items-center justify-center">
-                      {badge}
-                    </span>
+                  {card.isWallet ? (
+                    <span className={`text-lg font-black ${card.lightText}`}>{formatCurrency(count)}</span>
+                  ) : (
+                    <span className={`text-xl font-black ${card.lightText}`}>{count}</span>
                   )}
-                  <HiChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-400 transition-colors" />
+                  {badge > 0 && <span className="bg-neon text-white text-[9px] font-black h-5 w-5 rounded-full flex items-center justify-center">{badge}</span>}
+                  <HiChevronRight className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-colors" />
                 </div>
               </button>
             );
           })}
         </div>
 
-        {/* Sign Out */}
-        <button
-          onClick={handleLogout}
-          className="w-full mt-1 flex items-center justify-center gap-2 bg-white text-red-500 border border-red-100 font-bold py-3 px-4 rounded-2xl shadow-sm hover:bg-red-50 hover:shadow-md active:scale-[0.98] transition-all duration-200 cursor-pointer"
-        >
+        <button onClick={handleLogout} className="w-full mt-1 flex items-center justify-center gap-2 glass border border-red-500/20 text-red-400 font-bold py-3 px-4 rounded-2xl hover:bg-red-500/10 hover:border-red-500/30 active:scale-[0.98] transition-all duration-200 cursor-pointer">
           <HiOutlineLogout className="w-4 h-4" />
           <span className="text-sm">Sign Out</span>
         </button>

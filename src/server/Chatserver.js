@@ -1,6 +1,6 @@
 import { supabase } from "../lib/supabase";
 
-// 1. Fetch conversations for a specific user (joined with profiles & jobs)
+// 1. Fetch all conversations for a specific user (joined with profiles & jobs)
 export async function getConversations(userId) {
   if (!userId) return [];
   
@@ -19,6 +19,42 @@ export async function getConversations(userId) {
     console.error("Error loading conversations:", error);
     throw error;
   }
+  return data;
+}
+
+// 1a. Fetch conversations where user is the worker
+export async function getWorkerConversations(userId) {
+  if (!userId) return [];
+  const { data, error } = await supabase
+    .from("conversations")
+    .select(`
+      *,
+      jobs(*),
+      worker:profiles!worker_id(id, full_name),
+      employer:profiles!employer_id(id, full_name)
+    `)
+    .eq("worker_id", userId)
+    .order("last_message_at", { ascending: false });
+
+  if (error) throw error;
+  return data;
+}
+
+// 1b. Fetch conversations where user is the employer
+export async function getEmployerConversations(userId) {
+  if (!userId) return [];
+  const { data, error } = await supabase
+    .from("conversations")
+    .select(`
+      *,
+      jobs(*),
+      worker:profiles!worker_id(id, full_name),
+      employer:profiles!employer_id(id, full_name)
+    `)
+    .eq("employer_id", userId)
+    .order("last_message_at", { ascending: false });
+
+  if (error) throw error;
   return data;
 }
 
