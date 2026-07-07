@@ -20,6 +20,7 @@ export default function MyPostedJobs() {
   const [applicants, setApplicants] = useState([]);
   const [loadingApplicants, setLoadingApplicants] = useState(false);
   const [closingJobId, setClosingJobId] = useState(null);
+  const [releasingPaymentAppId, setReleasingPaymentAppId] = useState(null);
 
   const fetchPostedJobs = async () => {
     if (!user?.id) return;
@@ -81,6 +82,28 @@ export default function MyPostedJobs() {
       if (conversation?.id) navigate(`/account/chat/${conversation.id}`);
       else toast.error("Failed to start conversation.");
     } catch (err) { console.error("Error starting chat:", err); toast.error(err.message); }
+  };
+
+  const handleReleasePayment = async (job) => {
+    if (!job.wallet_reserved) {
+      toast.error("No funds were reserved for this job.");
+      return;
+    }
+    const confirmed = window.confirm(`Release payment for "${job.title}"? This will transfer funds to the selected worker(s).`);
+    if (!confirmed) return;
+
+    setReleasingPaymentAppId(job.id);
+    try {
+      await transferFundsToWorker(job.id);
+      toast.success("Payment released successfully!");
+      // Option: Refresh jobs or set a local state to show 'paid'
+      fetchPostedJobs();
+    } catch (err) {
+      console.error("Error releasing payment:", err);
+      toast.error(err.message || "Failed to release payment.");
+    } finally {
+      setReleasingPaymentAppId(null);
+    }
   };
 
   const handleCloseJob = async (job) => {
@@ -222,6 +245,16 @@ export default function MyPostedJobs() {
                           <button onClick={() => handleAccept(app.id, app.user_id)} className="flex justify-center items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] md:text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"><CheckIcon className="w-3.5 h-3.5 md:w-4 md:h-4" />Accept</button>
                           <button onClick={() => handleReject(app.id, app.user_id)} className="flex justify-center items-center gap-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-[10px] md:text-xs px-3.5 py-2 rounded-xl transition cursor-pointer border border-red-500/20"><XMarkIcon className="w-3.5 h-3.5 md:w-4 md:h-4" />Reject</button>
                         </>
+                      )}
+                      {isSelected && selectedJob?.wallet_reserved && (
+                        <button 
+                          onClick={() => handleReleasePayment(selectedJob)} 
+                          disabled={releasingPaymentAppId === selectedJob.id}
+                          className="flex justify-center items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 font-bold text-[10px] md:text-xs px-3.5 py-2 rounded-xl transition cursor-pointer border border-emerald-500/20 disabled:opacity-50"
+                        >
+                          <CurrencyRupeeIcon className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                          {releasingPaymentAppId === selectedJob.id ? "Releasing..." : "Release Payment"}
+                        </button>
                       )}
                       {isSelected && selectedJob?.status === "closed" && user?.id === selectedJob.user_id && (
                         <div className="col-span-2 w-full">

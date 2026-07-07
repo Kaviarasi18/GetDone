@@ -13,6 +13,7 @@ import { supabase } from "../supabaseClient";
 import { useAuth } from "../context/Usercontext";
 import { toast } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
+
 export default function PostJob() {
   const { 
     job, 
@@ -22,8 +23,8 @@ export default function PostJob() {
     setTouchedSteps, 
     resetJob 
   } = usePostJob();
-const { user } = useAuth();
-const navigate = useNavigate();
+  const { user } = useAuth();
+  const navigate = useNavigate();
 
   const step1Ref = useRef(null);
   const step2Ref = useRef(null);
@@ -190,192 +191,165 @@ const navigate = useNavigate();
 
   // SUBMIT FORM
   const submitForm = async () => {
-  const allErrors = {
-    ...validateStep1(),
-    ...validateStep2(),
-    ...validateStep3(),
-    ...validateStep4()
-  };
-
-  setTouchedSteps({ 1: true, 2: true, 3: true, 4: true });
-  setErrors(allErrors);
-
-  if (Object.keys(allErrors).length > 0) {
-    const fieldToStep = {
-      title: 1, description: 1, category: 1,
-      skill: 2, workers: 2, urgency: 2,
-      streetAddress: 3, area: 3, city: 3, pincode: 3,
-      date: 3, endDate: 3, startTime: 3, endTime: 3,
-      budgetType: 4, budget: 4, paymentMethod: 4, paymentRelease: 4
+    const allErrors = {
+      ...validateStep1(),
+      ...validateStep2(),
+      ...validateStep3(),
+      ...validateStep4()
     };
 
-    const firstField = Object.keys(allErrors)[0];
-    const targetStep = fieldToStep[firstField] || 1;
-    const stepRefs = { 1: step1Ref, 2: step2Ref, 3: step3Ref, 4: step4Ref };
-    const targetRef = stepRefs[targetStep];
+    setTouchedSteps({ 1: true, 2: true, 3: true, 4: true });
+    setErrors(allErrors);
 
-    setActiveStep(targetStep);
+    if (Object.keys(allErrors).length > 0) {
+      const fieldToStep = {
+        title: 1, description: 1, category: 1,
+        skill: 2, workers: 2, urgency: 2,
+        streetAddress: 3, area: 3, city: 3, pincode: 3,
+        date: 3, endDate: 3, startTime: 3, endTime: 3,
+        budgetType: 4, budget: 4, paymentMethod: 4, paymentRelease: 4
+      };
 
-    setTimeout(() => {
-      if (containerRef.current && targetRef?.current) {
-        const offset = targetRef.current.offsetTop - 24;
-        containerRef.current.scrollTo({
-          top: offset < 0 ? 0 : offset,
-          behavior: "smooth"
-        });
-      }
+      const firstField = Object.keys(allErrors)[0];
+      const targetStep = fieldToStep[firstField] || 1;
+      const stepRefs = { 1: step1Ref, 2: step2Ref, 3: step3Ref, 4: step4Ref };
+      const targetRef = stepRefs[targetStep];
+
+      setActiveStep(targetStep);
+
       setTimeout(() => {
-        const container = containerRef.current;
-        if (container) {
-          const firstInvalid = container.querySelector(".border-red-500, select.border-red-500, textarea.border-red-500");
-          if (firstInvalid) {
-            firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
-            firstInvalid.focus();
-          }
+        if (containerRef.current && targetRef?.current) {
+          const offset = targetRef.current.offsetTop - 24;
+          containerRef.current.scrollTo({
+            top: offset < 0 ? 0 : offset,
+            behavior: "smooth"
+          });
         }
-      }, 300);
-    }, 100);
-    return;
-  }
-  function formatTime(time) {
-  if (!time) return "";
-
-  const [hours, minutes] = time.split(":");
-
-  const date = new Date();
-  date.setHours(hours);
-  date.setMinutes(minutes);
-
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
-function calculateDuration(startTime, endTime) {
-  if (!startTime || !endTime) return null;
-
-  const start = new Date(`2000-01-01T${startTime}`);
-  const end = new Date(`2000-01-01T${endTime}`);
-
-  const totalMinutes = (end - start) / (1000 * 60);
-
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-
-  if (minutes === 0) {
-    return `${hours} hours`;
-  }
-
-  return `${hours}h ${minutes}m`;
-}
-
-const time =
-  job.startTime && job.endTime
-    ? `${formatTime(job.startTime)} - ${formatTime(job.endTime)}`
-    : null;
-
-const duration = calculateDuration(
-  job.startTime,
-  job.endTime
-);
-
-const combinedAddress = `${job.streetAddress.trim()}, ${job.area.trim()}, ${job.city.trim()} - ${job.pincode.trim()}`;
-
-  // Wallet balance check
-  const jobBudget = job.budgetType !== "bid" ? Number(job.budget) : 0;
-  if (jobBudget > 0) {
-    try {
-      const wallet = await getWalletBalance(user?.id);
-      if (wallet.available < jobBudget) {
-        toast.error(
-          `Insufficient wallet balance. You need ${formatCurrency(jobBudget)} but only have ${formatCurrency(wallet.available)} available.`,
-          { duration: 5000 }
-        );
-        navigate("/account/wallet");
-        return;
-      }
-    } catch (err) {
-      console.error("Wallet check error:", err);
-      toast.error("Unable to verify wallet balance. Please try again.");
+        setTimeout(() => {
+          const container = containerRef.current;
+          if (container) {
+            const firstInvalid = container.querySelector(".border-red-500, select.border-red-500, textarea.border-red-500");
+            if (firstInvalid) {
+              firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+              firstInvalid.focus();
+            }
+          }
+        }, 300);
+      }, 100);
       return;
     }
-  }
 
-  const payload = {
-    description: job.description,
-    location: combinedAddress,
-    company: job.company || "Individual Employer",
-    workersNeeded: job.workers,
-    jobtype: job.skill,
-    startDate: job.date,
-    user_id: user?.id,
+    function formatTime(time) {
+      if (!time) return "";
+      const [hours, minutes] = time.split(":");
+      const date = new Date();
+      date.setHours(hours);
+      date.setMinutes(minutes);
+      return date.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+    }
 
-    salary: Number(job.budget),
+    function calculateDuration(startTime, endTime) {
+      if (!startTime || !endTime) return null;
+      const start = new Date(`2000-01-01T${startTime}`);
+      const end = new Date(`2000-01-01T${endTime}`);
+      const totalMinutes = (end - start) / (1000 * 60);
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+      if (minutes === 0) return `${hours} hours`;
+      return `${hours}h ${minutes}m`;
+    }
 
-    paymentmodel: job.budgetType,
-    paymentmethod: job.paymentMethod,
-    paymentreleaseinfo: job.paymentRelease,
-    time,
-    duration,
+    const timeString = job.startTime && job.endTime
+      ? `${formatTime(job.startTime)} - ${formatTime(job.endTime)}`
+      : null;
 
-    status: "Hiring (Active)",
-    
+    const duration = calculateDuration(job.startTime, job.endTime);
+    const combinedAddress = `${job.streetAddress.trim()}, ${job.area.trim()}, ${job.city.trim()} - ${job.pincode.trim()}`;
 
-    fulladdress: combinedAddress,
-
-    responsibilities: job.responsibilities
-  ? job.responsibilities
-      .split("\n")
-      .filter(item => item.trim() !== "")
-  : [],
-
-    requirements: job.requirements
-  ? job.requirements
-      .split("\n")
-      .filter(item => item.trim() !== "")
-  : [],
-
-    bidstats: {
-      lowestBid: 0,
-      averageBid: 0,
-      highestBid: 0,
-      totalApplications: 0
-    },
-   
-    createdat: new Date().toISOString()
-  };
-
-  try {
-    const result = await postJob(payload);
-    const newJobId = result?.[0]?.id;
-    console.log("Saved:", result);
-
-    // Reserve funds if job has a budget
-    if (jobBudget > 0 && newJobId) {
+    // Wallet balance check
+    const jobBudget = job.budgetType !== "bid" ? Number(job.budget) : 0;
+    if (jobBudget > 0) {
       try {
-        await reserveFundsForJob(user?.id, jobBudget, newJobId);
-      } catch (reserveErr) {
-        console.error("Fund reservation error:", reserveErr);
-        toast.error("Job posted but failed to reserve funds. Please add money and retry.");
-        navigate("/account/wallet");
+        const wallet = await getWalletBalance(user?.id);
+        if (wallet.available < jobBudget) {
+          toast.error(
+            `Insufficient wallet balance. You need ${formatCurrency(jobBudget)} but only have ${formatCurrency(wallet.available)} available.`,
+            { duration: 5000 }
+          );
+          navigate("/account/wallet");
+          return;
+        }
+      } catch (err) {
+        console.error("Wallet check error:", err);
+        toast.error("Unable to verify wallet balance. Please try again.");
         return;
       }
     }
 
-    toast.success("Job Posted Successfully!");
-    console.log("Navigating to: /account/posted-jobs");
-    navigate("/account/posted-jobs");
-    resetJob();
-    setActiveStep(1);
-    
-  } catch (err) {
-    console.error(err);
-    toast.error("Failed to post job");
-  }
-};
+    const payload = {
+      title: job.title,
+      description: job.description,
+      location: combinedAddress,
+      company: job.company || "Individual Employer",
+      workersNeeded: job.workers,
+      jobtype: job.skill,
+      startDate: job.date,
+      user_id: user?.id,
+      salary: Number(job.budget),
+      paymentmodel: job.budgetType,
+      paymentmethod: job.paymentMethod,
+      paymentreleaseinfo: job.paymentRelease,
+      time: timeString,
+      duration,
+      status: "Hiring (Active)",
+      fulladdress: combinedAddress,
+      responsibilities: job.responsibilities
+        ? job.responsibilities.split("\n").filter(item => item.trim() !== "")
+        : [],
+      requirements: job.requirements
+        ? job.requirements.split("\n").filter(item => item.trim() !== "")
+        : [],
+      bidstats: {
+        lowestBid: 0,
+        averageBid: 0,
+        highestBid: 0,
+        totalApplications: 0
+      },
+      wallet_reserved: jobBudget > 0,
+      createdat: new Date().toISOString()
+    };
 
+    try {
+      const result = await postJob(payload);
+      const newJobId = result?.[0]?.id;
+      console.log("Saved:", result);
+
+      // Reserve funds if job has a budget
+      if (jobBudget > 0 && newJobId) {
+        try {
+          await reserveFundsForJob(user?.id, jobBudget, newJobId);
+        } catch (reserveErr) {
+          console.error("Fund reservation error:", reserveErr);
+          toast.error("Job posted but failed to reserve funds. Please add money and retry.");
+          navigate("/account/wallet");
+          return;
+        }
+      }
+
+      toast.success("Job Posted Successfully!");
+      navigate("/account/posted-jobs");
+      resetJob();
+      setActiveStep(1);
+      
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to post job");
+    }
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -414,7 +388,7 @@ const combinedAddress = `${job.streetAddress.trim()}, ${job.area.trim()}, ${job.
         container.removeEventListener("scroll", handleScroll);
       }
     };
-  }, []);
+  }, [job]); // Added job to dependency to ensure validation stays sync
 
   return (
     <>
